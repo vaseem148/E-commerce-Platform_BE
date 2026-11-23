@@ -416,7 +416,9 @@ def list_orders(
         ).unique()
     )
 
-    if any(sync_order_timeline(order) for order in orders):
+    # A list, not a generator: any() would stop at the first order it changed
+    # and leave the rest of the page with a stale timeline.
+    if any([sync_order_timeline(order) for order in orders]):
         db.commit()
 
     return PaginatedResponse[OrderOut].create(
