@@ -22,7 +22,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.deps import get_current_active_user, get_db
+from app.core.deps import get_current_active_user, get_db, get_optional_user
 from app.models.product import Product
 from app.models.review import Review
 from app.models.user import User
@@ -90,11 +90,13 @@ def _summary_from_breakdown(breakdown: Dict[str, int]) -> ReviewSummary:
     return ReviewSummary(average=average, count=count, breakdown=breakdown)
 
 
-def _get_product_or_404(db: Session, slug: str) -> Product:
+def _get_product_or_404(db: Session, slug: str, viewer: Optional[User]) -> Product:
+    """Find a product by slug. Only admins can see unpublished ones."""
     product = db.scalars(
         select(Product).where(func.lower(Product.slug) == (slug or "").strip().lower())
     ).first()
-    if product is None:
+    is_admin = viewer is not None and viewer.role == "admin"
+    if product is None or (not product.is_active and not is_admin):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=PRODUCT_NOT_FOUND
         )
@@ -117,9 +119,10 @@ def list_reviews(
     page_size: int = Query(
         DEFAULT_REVIEW_PAGE_SIZE, ge=1, le=settings.MAX_PAGE_SIZE
     ),
+    current_user: Optional[User] = Depends(get_optional_user),
 ) -> ReviewListResponse:
     """Newest reviews first; the summary always covers *all* reviews."""
-    product = _get_product_or_404(db, slug)
+    product = _get_product_or_404(db, slug, current_user)
 
     total = int(
         db.scalar(
@@ -164,7 +167,7 @@ def create_review(
     current_user: User = Depends(get_current_active_user),
 ) -> ReviewOut:
     """Create the caller's review, then refresh the product's rating aggregates."""
-    product = _get_product_or_404(db, slug)
+    product = _get_product_or_404(db, slug, current_user)
 
     existing = db.scalars(
         select(Review).where(
