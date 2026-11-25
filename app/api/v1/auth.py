@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from app.core.deps import get_current_active_user, get_db
 from app.core.security import (
     create_access_token,
+    dummy_password_hash,
     hash_password,
     needs_rehash,
     verify_password,
@@ -117,7 +118,12 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenOut:
     """Exchange credentials for a bearer token."""
     user = _find_by_email(db, str(payload.email))
 
-    if user is None or not verify_password(payload.password, user.password_hash):
+    # Always run one full password check. Returning early for an unknown email
+    # would reveal which addresses have an account through the response time.
+    stored = user.password_hash if user is not None else dummy_password_hash()
+    password_ok = verify_password(payload.password, stored)
+
+    if user is None or not password_ok:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=INVALID_CREDENTIALS,

@@ -58,6 +58,19 @@ def verify_password(password: str, stored: Optional[str]) -> bool:
     return hmac.compare_digest(candidate, expected)
 
 
+def dummy_password_hash() -> str:
+    """A well-formed hash that matches no password.
+
+    Verifying against it costs the same as a real check, so a login for an
+    unknown email takes as long as one with a wrong password.
+    """
+    digest_size = hashlib.sha256().digest_size
+    return (
+        f"{ALGORITHM_LABEL}${settings.PBKDF2_ITERATIONS}"
+        f"${'00' * SALT_BYTES}${'00' * digest_size}"
+    )
+
+
 def needs_rehash(stored: Optional[str]) -> bool:
     """True when a stored hash uses fewer iterations than currently configured."""
     if not stored:
