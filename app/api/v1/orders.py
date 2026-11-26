@@ -10,7 +10,7 @@ from the request body.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.deps import get_current_active_user, get_db
-from app.db.base import utcnow
+from app.db.base import to_naive_utc, utcnow
 from app.models.address import Address
 from app.models.applied_coupon import CartCoupon
 from app.models.cart import CartItem
@@ -71,20 +71,13 @@ def _flow_index(stage: str) -> int:
     return STATUS_FLOW.index(stage) if stage in STATUS_FLOW else len(STATUS_FLOW)
 
 
-def _as_naive_utc(value: datetime) -> datetime:
-    """Normalise a datetime to naive UTC (how SQLite stores them)."""
-    if value.tzinfo is not None:
-        return value.astimezone(timezone.utc).replace(tzinfo=None)
-    return value
-
-
 def _parse_at(raw: Any, fallback: datetime) -> datetime:
     """Read a timeline timestamp that may be a datetime or an ISO string."""
     if isinstance(raw, datetime):
-        return _as_naive_utc(raw)
+        return to_naive_utc(raw)
     if isinstance(raw, str):
         try:
-            return _as_naive_utc(datetime.fromisoformat(raw.replace("Z", "+00:00")))
+            return to_naive_utc(datetime.fromisoformat(raw.replace("Z", "+00:00")))
         except ValueError:
             return fallback
     return fallback

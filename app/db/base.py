@@ -13,6 +13,13 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+def to_naive_utc(value: datetime) -> datetime:
+    """Convert an aware datetime to naive UTC; naive values are already UTC."""
+    if value.tzinfo is None:
+        return value
+    return value.astimezone(timezone.utc).replace(tzinfo=None)
+
+
 class Base(DeclarativeBase):
     """Base class for every ORM model in the project."""
 

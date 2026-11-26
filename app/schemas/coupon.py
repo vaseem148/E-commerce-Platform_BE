@@ -7,6 +7,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.db.base import to_naive_utc
+
 CouponType = Literal["percent", "flat"]
 
 
@@ -41,6 +43,11 @@ class CouponCreate(BaseModel):
             raise ValueError("Coupon code must be at least 2 characters")
         return cleaned
 
+    @field_validator("expires_at")
+    @classmethod
+    def _expiry_in_utc(cls, value: Optional[datetime]) -> Optional[datetime]:
+        return to_naive_utc(value) if value is not None else None
+
 
 class CouponUpdate(BaseModel):
     code: Optional[str] = Field(default=None, min_length=2, max_length=40)
@@ -60,3 +67,8 @@ class CouponUpdate(BaseModel):
         if len(cleaned) < 2:
             raise ValueError("Coupon code must be at least 2 characters")
         return cleaned
+
+    @field_validator("expires_at")
+    @classmethod
+    def _expiry_in_utc(cls, value: Optional[datetime]) -> Optional[datetime]:
+        return to_naive_utc(value) if value is not None else None
