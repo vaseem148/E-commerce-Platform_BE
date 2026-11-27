@@ -27,6 +27,7 @@ from app.schemas.order import OrderOut
 from app.schemas.product import ProductCreate, ProductOut, ProductUpdate
 from app.models.coupon import Coupon
 from app.services.analytics import build_admin_stats, customer_metrics
+from app.services.pricing import find_coupon
 from app.services.serializers import (
     category_counts_map,
     category_to_out,
@@ -310,6 +311,15 @@ class OrderStatusUpdate(BaseModel):
     payment_status: Optional[str] = None
 
 
+def _adjust_coupon_usage(db: Session, order: Order, change: int) -> None:
+    """Move the usage counter of the coupon an order redeemed, if any."""
+    if not order.coupon_code:
+        return
+    coupon = find_coupon(db, order.coupon_code)
+    if coupon is not None:
+        coupon.used_count = max(0, int(coupon.used_count or 0) + change)
+
+
 @router.patch("/orders/{order_number}", response_model=OrderOut)
 def update_order(
     order_number: str,
@@ -318,8 +328,8 @@ def update_order(
 ) -> OrderOut:
     """Move an order through its lifecycle.
 
-    Changing to or away from ``cancelled`` also corrects the stock and sold
-    counts, so the catalog stays consistent with what was actually shipped.
+    Changing to or away from ``cancelled`` also corrects the stock, sold and
+    coupon usage counts, so they stay consistent with what was actually shipped.
     """
     order = _get_order_or_404(db, order_number)
 
@@ -351,6 +361,7 @@ def update_order(
                         )
                 if order.payment_status == "paid":
                     order.payment_status = "refunded"
+                _adjust_coupon_usage(db, order, -1)
 
             # Un-cancelling takes it back out again.
             elif order.status == "cancelled" and new_status != "cancelled":
@@ -363,6 +374,7 @@ def update_order(
                         product.sold_count = int(product.sold_count or 0) + int(
                             item.quantity or 0
                         )
+                _adjust_coupon_usage(db, order, 1)
 
             # Cash on delivery settles when the parcel lands.
             if new_status == "delivered" and order.payment_method == "cod":
