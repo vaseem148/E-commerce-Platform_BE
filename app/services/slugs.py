@@ -16,13 +16,17 @@ from sqlalchemy.orm import Session
 _NON_WORD = re.compile(r"[^a-z0-9]+")
 _TRIM = re.compile(r"^-+|-+$")
 
+#: Leaves room in the 220 character column for a collision suffix.
+MAX_SLUG_LENGTH = 180
+
 
 def slugify(value: str, fallback: str = "item") -> str:
     """Turn arbitrary text into a lowercase, hyphenated ASCII slug."""
     normalised = unicodedata.normalize("NFKD", str(value or ""))
     ascii_only = normalised.encode("ascii", "ignore").decode("ascii").lower()
     slug = _TRIM.sub("", _NON_WORD.sub("-", ascii_only))
-    return slug[:180] or fallback
+    # Cutting a long name can land on a separator, so trim the end again.
+    return slug[:MAX_SLUG_LENGTH].rstrip("-") or fallback
 
 
 def unique_slug(
