@@ -16,6 +16,7 @@ from typing import Dict, List, Optional, Sequence
 from sqlalchemy import Float, Integer, cast, func, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.db.base import utcnow
 from app.models.category import Category
 from app.models.order import ORDER_STATUSES, Order, OrderItem
 from app.models.product import Product
@@ -51,7 +52,7 @@ def _window(days: int) -> tuple[datetime, datetime, datetime]:
     whole calendar days including today rather than 7x24 hours ending now.
     """
     days = max(1, int(days or 30))
-    now = datetime.utcnow()
+    now = utcnow()
     start = datetime.combine(now.date() - timedelta(days=days - 1), datetime.min.time())
     previous_start = start - timedelta(days=days)
     return start, previous_start, now

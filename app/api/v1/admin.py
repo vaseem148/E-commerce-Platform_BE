@@ -15,6 +15,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.deps import get_current_admin, get_db
+from app.db.base import utcnow
 from app.models.category import Category
 from app.models.order import ORDER_STATUSES, PAYMENT_STATUSES, Order, OrderItem
 from app.models.product import Product
@@ -399,7 +400,7 @@ def update_order(
             )
         order.payment_status = new_payment_status
 
-    order.updated_at = datetime.utcnow()
+    order.updated_at = utcnow()
     db.commit()
     db.refresh(order)
     return order_to_out(order)

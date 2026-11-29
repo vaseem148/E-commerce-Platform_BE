@@ -21,6 +21,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, object_session
 
 from app.core.config import settings
+from app.db.base import utcnow
 from app.models.address import Address
 from app.models.cart import CartItem
 from app.models.category import Category
@@ -415,7 +416,7 @@ def _order_timeline(order: Order) -> List[OrderTimelineEntry]:
 
 def timeline_entry(status: str, at: Optional[datetime] = None, note: str = "") -> dict:
     """Build a JSON-serialisable timeline entry for storing on an Order."""
-    moment = at or datetime.utcnow()
+    moment = at or utcnow()
     return {"status": status, "at": moment.isoformat(), "note": note}
 
 

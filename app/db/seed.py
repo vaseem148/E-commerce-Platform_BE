@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.security import hash_password
+from app.db.base import utcnow
 from app.db.seed_data import CATEGORIES, COUPONS, CUSTOMERS, PRODUCTS, REVIEW_POOL
 from app.db.session import SessionLocal, init_db
 from app.models.address import Address
@@ -168,7 +169,7 @@ def _seed_products(
         # Spread creation dates so "newest first" ordering is meaningful and the
         # customers/products created deltas on the dashboard have something to
         # compare against.
-        created = datetime.utcnow() - timedelta(
+        created = utcnow() - timedelta(
             days=rng.randint(1, 120), hours=rng.randint(0, 23)
         )
 
@@ -201,7 +202,7 @@ def _seed_products(
 
 
 def _seed_users(db: Session, rng: random.Random) -> tuple[User, User, List[User]]:
-    now = datetime.utcnow()
+    now = utcnow()
 
     admin = User(
         name=settings.ADMIN_NAME,
@@ -278,7 +279,7 @@ def _seed_addresses(db: Session, users: Sequence[User], rng: random.Random) -> D
 
 
 def _seed_coupons(db: Session) -> List[Coupon]:
-    now = datetime.utcnow()
+    now = utcnow()
     coupons: List[Coupon] = []
 
     for entry in COUPONS:
@@ -330,8 +331,8 @@ def _seed_reviews(
             created = product.created_at + timedelta(
                 days=rng.randint(1, 60), hours=rng.randint(0, 23)
             )
-            if created > datetime.utcnow():
-                created = datetime.utcnow() - timedelta(hours=rng.randint(1, 72))
+            if created > utcnow():
+                created = utcnow() - timedelta(hours=rng.randint(1, 72))
 
             db.add(
                 Review(
@@ -389,7 +390,7 @@ def _seed_orders(
     rng: random.Random,
 ) -> int:
     """Create backdated order history spread across the reporting window."""
-    now = datetime.utcnow()
+    now = utcnow()
     sellable = [p for p in products if p.stock > 0 or True]  # history may include sold-out items
     usable_coupons = [c for c in coupons if c.is_active and c.code != "EXPIRED10"]
 
