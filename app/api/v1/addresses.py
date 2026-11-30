@@ -18,7 +18,7 @@ from __future__ import annotations
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Response, status
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_active_user, get_db
@@ -74,7 +74,8 @@ def _get_owned(db: Session, user_id: int, address_id: int) -> Address:
 
 def _count_addresses(db: Session, user_id: int) -> int:
     """How many addresses the user currently has saved."""
-    return len(db.scalars(select(Address.id).where(Address.user_id == user_id)).all())
+    stmt = select(func.count(Address.id)).where(Address.user_id == user_id)
+    return int(db.scalar(stmt) or 0)
 
 
 def _clear_other_defaults(db: Session, user_id: int, keep_id: Optional[int]) -> None:
