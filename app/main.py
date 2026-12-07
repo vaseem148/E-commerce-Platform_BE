@@ -7,10 +7,13 @@ import time
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
-from fastapi import FastAPI, Request, status
+from fastapi import Depends, FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.v1 import (
@@ -25,6 +28,7 @@ from app.api.v1 import (
     wishlist,
 )
 from app.core.config import settings
+from app.core.deps import get_db
 from app.db.session import init_db
 
 logging.basicConfig(
@@ -150,6 +154,25 @@ app.include_router(admin.router, prefix="/api/admin", tags=["admin"])
 @app.get("/api/health", tags=["meta"], summary="Health check")
 async def health() -> dict:
     return {"status": "ok"}
+
+
+@app.get(
+    "/api/health/ready",
+    tags=["meta"],
+    summary="Readiness check",
+    responses={503: {"description": "The database cannot be reached"}},
+)
+def ready(db: Session = Depends(get_db)) -> dict:
+    """Succeeds only when the API can serve requests that need the database."""
+    try:
+        db.execute(text("SELECT 1"))
+    except SQLAlchemyError:
+        logger.exception("Readiness check failed")
+        raise StarletteHTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database unavailable",
+        ) from None
+    return {"status": "ready"}
 
 
 @app.get("/", tags=["meta"], summary="API welcome")

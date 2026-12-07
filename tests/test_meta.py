@@ -1,5 +1,10 @@
 """Service metadata, health and error envelope."""
 
+from sqlalchemy.exc import OperationalError
+
+from app.core.deps import get_db
+from app.main import app
+
 
 def test_health(client):
     response = client.get("/api/health")
@@ -21,3 +26,24 @@ def test_validation_errors_are_one_readable_sentence(client):
     response = client.post("/api/auth/login", json={"email": "nope", "password": "x"})
     assert response.status_code == 422
     assert response.json()["detail"].startswith("email: ")
+
+
+def test_ready_when_the_database_answers(client):
+    response = client.get("/api/health/ready")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ready"}
+
+
+def test_not_ready_when_the_database_is_down(client):
+    class BrokenSession:
+        def execute(self, *_args):
+            raise OperationalError("SELECT 1", {}, Exception("connection refused"))
+
+    app.dependency_overrides[get_db] = BrokenSession
+    try:
+        response = client.get("/api/health/ready")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Database unavailable"}
