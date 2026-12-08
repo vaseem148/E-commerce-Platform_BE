@@ -47,3 +47,14 @@ def test_not_ready_when_the_database_is_down(client):
 
     assert response.status_code == 503
     assert response.json() == {"detail": "Database unavailable"}
+
+
+def test_large_responses_are_compressed(client, make_product):
+    for _ in range(5):
+        make_product(description="A long description. " * 20)
+
+    assert client.get("/api/products").headers["content-encoding"] == "gzip"
+    assert "content-encoding" not in client.get("/api/health").headers
+
+    plain = client.get("/api/products", headers={"Accept-Encoding": "identity"})
+    assert "content-encoding" not in plain.headers

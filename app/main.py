@@ -10,6 +10,7 @@ from typing import AsyncIterator
 from fastapi import Depends, FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -72,6 +73,10 @@ app = FastAPI(
     openapi_url="/openapi.json",
     lifespan=lifespan,
 )
+
+# --- Compression --------------------------------------------------------------
+# Product listings are repetitive JSON; small bodies are not worth the CPU time.
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 # --- CORS --------------------------------------------------------------------
 app.add_middleware(
