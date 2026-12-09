@@ -12,6 +12,10 @@ from typing import List
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+#: Published in this repository, so it protects nothing outside development.
+DEFAULT_SECRET_KEY = "nexa-super-secret-change-me-in-production-0f4c1a9b7e2d"
+
+
 class Settings(BaseSettings):
     """Runtime settings for the Nexa Commerce API."""
 
@@ -34,7 +38,7 @@ class Settings(BaseSettings):
     API_PREFIX: str = "/api"
 
     # --- Security -------------------------------------------------------------
-    SECRET_KEY: str = "nexa-super-secret-change-me-in-production-0f4c1a9b7e2d"
+    SECRET_KEY: str = DEFAULT_SECRET_KEY
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # one week
     PBKDF2_ITERATIONS: int = 260_000
@@ -74,6 +78,11 @@ class Settings(BaseSettings):
         if raw == "*":
             return ["*"]
         return [origin.strip() for origin in raw.split(",") if origin.strip()]
+
+    @property
+    def has_insecure_secret(self) -> bool:
+        """True when a non-debug deployment still signs tokens with the demo key."""
+        return not self.DEBUG and self.SECRET_KEY == DEFAULT_SECRET_KEY
 
     @property
     def is_sqlite(self) -> bool:

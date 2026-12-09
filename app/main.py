@@ -45,6 +45,12 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """Create tables on boot and seed demo data when the database is empty."""
     init_db()
 
+    if settings.has_insecure_secret:
+        logger.warning(
+            "SECRET_KEY is still the public demo value: anyone can forge an "
+            "admin token. Set SECRET_KEY before serving real users."
+        )
+
     if settings.AUTO_SEED:
         try:
             # Imported lazily so a seeding problem can never break application
