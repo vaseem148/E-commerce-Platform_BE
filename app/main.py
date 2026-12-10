@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
+from uuid import uuid4
 
 from fastapi import Depends, FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
@@ -96,13 +98,26 @@ app.add_middleware(
 
 
 # --- Middleware ---------------------------------------------------------------
+#: Ids from a proxy are reused, but only in a shape that is safe to log.
+REQUEST_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+
 @app.middleware("http")
-async def add_process_time_header(request: Request, call_next):
-    """Attach a simple server-timing header - handy while profiling the UI."""
+async def add_trace_headers(request: Request, call_next):
+    """Tag the response with its processing time and a request id.
+
+    The id also appears in the log line of an unhandled error, so a failure a
+    customer reports can be matched to its traceback.
+    """
+    incoming = request.headers.get("X-Request-ID", "")
+    valid = REQUEST_ID_PATTERN.fullmatch(incoming)
+    request.state.request_id = incoming if valid else uuid4().hex
+
     started = time.perf_counter()
     response = await call_next(request)
     elapsed_ms = (time.perf_counter() - started) * 1000
     response.headers["X-Process-Time-Ms"] = f"{elapsed_ms:.2f}"
+    response.headers["X-Request-ID"] = request.state.request_id
     return response
 
 
@@ -142,10 +157,17 @@ async def unhandled_exception_handler(
     request: Request, exc: Exception
 ) -> JSONResponse:
     """Never leak a traceback to the client."""
-    logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+    request_id = getattr(request.state, "request_id", "-")
+    logger.exception(
+        "Unhandled error on %s %s [request %s]",
+        request.method,
+        request.url.path,
+        request_id,
+    )
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={"detail": "Something went wrong. Please try again."},
+        headers={"X-Request-ID": request_id},
     )
 
 
