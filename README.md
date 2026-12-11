@@ -22,6 +22,7 @@ No database server to install: SQLite is a single file, and the seeder builds a 
 - [Quick start](#quick-start)
 - [Running the frontend](#running-the-frontend)
 - [Seeding the database](#seeding-the-database)
+- [Tests](#tests)
 - [Smoke test](#smoke-test)
 - [API documentation](#api-documentation)
 - [Configuration](#configuration)
@@ -226,6 +227,17 @@ To start completely fresh, delete `nexa.db` (and its `-shm` / `-wal` sidecars) a
 
 ---
 
+## Tests
+
+Unit and API tests run in process against a temporary SQLite file. They need no running server and never touch `nexa.db`.
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+---
+
 ## Smoke test
 
 An end-to-end test that exercises the whole API against a live server.
@@ -280,7 +292,7 @@ Settings load from environment variables and an optional `.env`. Copy `.env.exam
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `SECRET_KEY` | `nexa-super-secret-…` | JWT signing key. **Change in production.** |
+| `SECRET_KEY` | `nexa-super-secret-…` | JWT signing key. **Change in production**; startup logs a warning if you do not and `DEBUG` is off |
 | `ALGORITHM` | `HS256` | JWT algorithm |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `10080` | Token lifetime (one week) |
 | `PBKDF2_ITERATIONS` | `260000` | Password hashing cost |
@@ -309,9 +321,12 @@ ep_backend/
 ├── run.py                    dev entrypoint  (python run.py)
 ├── seed.py                   seeder CLI      (python seed.py --force)
 ├── requirements.txt
+├── requirements-dev.txt      adds pytest and httpx
+├── pytest.ini
 ├── .env.example
 ├── scripts/
 │   └── smoke_test.py         59-check end-to-end suite
+├── tests/                    pytest suite, shared fixtures in conftest.py
 └── app/
     ├── main.py               FastAPI app, CORS, error handlers, router wiring
     ├── core/
@@ -402,6 +417,7 @@ Base URL `http://localhost:8000`. **Auth** column: — public · 🔑 bearer tok
 |---|---|:--:|---|
 | `GET` | `/` | — | API metadata and links |
 | `GET` | `/api/health` | — | Liveness probe → `{"status":"ok"}` |
+| `GET` | `/api/health/ready` | — | Readiness probe → `{"status":"ready"}`, or 503 when the database is down |
 
 ### Auth — `/api/auth`
 
@@ -503,12 +519,13 @@ All require an admin token: **401** anonymous, **403** for a non-admin.
 | `200` | OK |
 | `201` | Created — register, add to cart, place order, admin creates |
 | `204` | No content — deletes |
-| `400` | Invalid request (bad coupon, illegal status transition, insufficient stock) |
+| `400` | Invalid request (bad coupon, unknown status, insufficient stock, email or coupon code already in use) |
 | `401` | Missing or invalid token |
 | `403` | Authenticated but not an admin |
 | `404` | Not found |
-| `409` | Conflict (duplicate email, duplicate slug or coupon code) |
 | `422` | Validation failure, flattened to `{ "detail": "field: message" }` |
+| `500` | Unexpected error. The `X-Request-ID` header matches the traceback in the server log |
+| `503` | The database is unreachable (readiness probe only) |
 
 ---
 
@@ -518,4 +535,5 @@ All require an admin token: **401** anonymous, **403** for a non-admin.
 - **Snapshots over joins for history.** Order items and shipping addresses are copied at purchase time.
 - **Typed all the way through.** SQLAlchemy 2.0 `Mapped[...]` models and Pydantic v2 schemas; the frontend's `src/types/index.ts` mirrors these response shapes one-to-one.
 - **Uniform envelopes and uniform errors**, so clients need exactly one pagination handler and one error handler.
+- **Datetimes are UTC.** They are stored and returned without an offset, so clients must read them as UTC.
 - **Authorization is enforced server-side.** The frontend's admin route guard is a convenience, never the control.
